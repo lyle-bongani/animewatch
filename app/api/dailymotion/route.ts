@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { searchDailymotion, type DailymotionVideo } from "@/lib/dailymotion";
+import {
+  filterAndRankDailymotionVideos,
+  resolveDonghuaStreamEmbeds,
+  searchDailymotion,
+  type DailymotionVideo,
+} from "@/lib/dailymotion";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -12,7 +17,7 @@ export async function GET(request: Request) {
   if (custom) {
     const customVideos = await searchDailymotion(custom, 18, 0);
     return NextResponse.json({
-      videos: customVideos,
+      videos: customVideos.filter((v) => v.allow_embed !== false),
       query: custom,
       total: customVideos.length,
     });
@@ -30,37 +35,37 @@ export async function GET(request: Request) {
     .replace(/\s+/g, " ")
     .trim();
 
-  // 1. Primary search query: "Anime Title episode X"
   const primaryQuery = ep ? `${cleanTitle} episode ${ep}` : cleanTitle;
-  let videos = await searchDailymotion(primaryQuery, 15, 3);
 
-  // 2. Fallback if no results and episode is provided: try "Anime Title ep X"
-  if (videos.length === 0 && ep) {
-    const fallbackQuery = `${cleanTitle} ep ${ep}`;
-    videos = await searchDailymotion(fallbackQuery, 15, 3);
+  // 1. Resolve exact unlisted Dailymotion/Rumble/OK.ru embeds from DonghuaStream
+  //    in parallel with Dailymotion API fallback queries
+  const subQuery = ep ? `${cleanTitle} episode ${ep} english sub` : `${cleanTitle} english sub`;
+  const [donghuaEmbeds, dmSubResults, dmEpResults] = await Promise.all([
+    ep ? resolveDonghuaStreamEmbeds(cleanTitle, ep) : Promise.resolve([]),
+    searchDailymotion(subQuery, 15, 8),
+    searchDailymotion(primaryQuery, 15, 8),
+  ]);
+
+  // 2. Deduplicate and strictly filter Dailymotion API results by exact title + episode
+  const seenDmIds = new Set<string>();
+  const rawDmCombined: DailymotionVideo[] = [];
+  for (const vid of [...dmSubResults, ...dmEpResults]) {
+    if (!seenDmIds.has(vid.id)) {
+      seenDmIds.add(vid.id);
+      rawDmCombined.push(vid);
+    }
   }
 
-  // 3. Fallback to native title if still no results
-  if (videos.length === 0 && native && ep) {
-    const nativeQuery = `${native} episode ${ep}`;
-    videos = await searchDailymotion(nativeQuery, 15, 3);
-  }
+  const verifiedDmVideos = filterAndRankDailymotionVideos(rawDmCombined, cleanTitle, ep);
 
-  // 4. Broader fallback: "Anime Title X"
-  if (videos.length === 0 && ep) {
-    const broadQuery = `${cleanTitle} ${ep}`;
-    videos = await searchDailymotion(broadQuery, 15, 0);
-  }
-
-  // Sort & rank videos: prefer videos that match full episode length (> 3 mins)
-  if (videos.length > 1) {
-    videos.sort((a, b) => {
-      const aIsFull = (a.duration ?? 0) >= 180 ? 1 : 0;
-      const bIsFull = (b.duration ?? 0) >= 180 ? 1 : 0;
-      if (aIsFull !== bIsFull) return bIsFull - aIsFull;
-
-      return (b.views_total ?? 0) - (a.views_total ?? 0);
-    });
+  // Combine DonghuaStream exact embeds first, followed by strictly verified Dailymotion API matches
+  const videos: DailymotionVideo[] = [...donghuaEmbeds];
+  const existingIds = new Set(donghuaEmbeds.map((v) => v.id));
+  for (const vid of verifiedDmVideos) {
+    if (!existingIds.has(vid.id)) {
+      existingIds.add(vid.id);
+      videos.push(vid);
+    }
   }
 
   return NextResponse.json({

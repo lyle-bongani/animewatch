@@ -113,7 +113,7 @@ export const SERVERS: EmbedServer[] = [
     name: "Dailymotion",
     supportsDub: false,
     isDonghuaSpecialist: true,
-    mediaTypes: ["donghua", "anime"],
+    mediaTypes: ["donghua"],
     build: ({ slug, episode }) => {
       const cleanSlug = slug.replace(/-/g, " ");
       return `https://www.dailymotion.com/search/${encodeURIComponent(cleanSlug + " episode " + episode)}`;

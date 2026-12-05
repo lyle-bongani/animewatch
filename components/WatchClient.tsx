@@ -151,7 +151,12 @@ export function WatchClient({
 
   const selectedDm = dailymotionVideos[selectedDailymotionIdx];
   const dailymotionSrc = selectedDm
-    ? getDailymotionEmbedUrl(selectedDm.id)
+    ? selectedDm.embed_url &&
+      (selectedDm.embed_url.includes("/player/") ||
+        selectedDm.embed_url.includes("rumble.com/embed") ||
+        selectedDm.embed_url.includes("ok.ru/videoembed"))
+      ? selectedDm.embed_url
+      : getDailymotionEmbedUrl(selectedDm.id)
     : defaultSrc;
 
   // Keep the URL shareable without a full navigation.
