@@ -4,6 +4,7 @@ import React from "react";
 import { HeroSpotlight } from "@/components/HeroSpotlight";
 import { AnimeRow } from "@/components/AnimeRow";
 import { ContinueWatching } from "@/components/ContinueWatching";
+import { ReleaseScheduleStrip } from "@/components/ReleaseScheduleStrip";
 import type { Anime } from "@/lib/types";
 
 interface MoviesModeLayoutProps {
@@ -42,6 +43,8 @@ export function MoviesModeLayout({
         </div>
 
         <ContinueWatching />
+
+        <ReleaseScheduleStrip mode="movies" />
 
         {trending.length > 0 && (
           <AnimeRow

@@ -35,6 +35,7 @@ export interface Anime {
   status?: string | null;
   season?: string | null;
   seasonYear?: number | null;
+  startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
   isAdult?: boolean;
   studios?: { nodes: { name: string }[] };
   nextAiringEpisode?: { episode: number; airingAt: number } | null;
@@ -288,3 +289,23 @@ export function groupRelations(currentAnime: Anime): GroupedRelations {
     moviesAndSpecials: moviesAndSpecialsList,
   };
 }
+
+export type ScheduleMode = "anime" | "donghua" | "movies" | "series" | "manga";
+
+export interface ScheduleEntry {
+  id: string;
+  title: string;
+  cover: string;
+  badge: string;
+  airingAt?: number;
+  timeLabel?: string;
+  statusLabel?: string;
+  isAired: boolean;
+  href: string;
+  watchHref?: string;
+  score?: number | null;
+  genres?: string[];
+  sublabel?: string;
+  style?: "2d" | "3d";
+}
+

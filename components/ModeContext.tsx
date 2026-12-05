@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-export type AppMode = "anime" | "movies" | "series" | "manga";
+export type AppMode = "anime" | "donghua" | "movies" | "series" | "manga";
 
 export interface ModeInfo {
   id: AppMode;
@@ -19,16 +19,25 @@ export const APP_MODES: Record<AppMode, ModeInfo> = {
   anime: {
     id: "anime",
     label: "Anime",
-    icon: "⛩️",
-    tagline: "Japanese & Chinese Animation",
-    description: "Trending seasonal anime, donghua, movies & isekai sagas",
+    icon: "anime",
+    tagline: "Japanese Animation",
+    description: "Trending seasonal anime, movies & isekai sagas",
     path: "/",
     color: "#e50914",
+  },
+  donghua: {
+    id: "donghua",
+    label: "Donghua",
+    icon: "donghua",
+    tagline: "Chinese 3D & 2D Animation",
+    description: "Top cultivation sagas, 3D CGI blockbusters & 2D Chinese donghua",
+    path: "/donghua",
+    color: "#06b6d4",
   },
   movies: {
     id: "movies",
     label: "Movies",
-    icon: "🎬",
+    icon: "movies",
     tagline: "Blockbusters & Cinema",
     description: "Hollywood blockbusters, global cinema, sci-fi & action hits",
     path: "/movies",
@@ -37,7 +46,7 @@ export const APP_MODES: Record<AppMode, ModeInfo> = {
   series: {
     id: "series",
     label: "Series",
-    icon: "📺",
+    icon: "series",
     tagline: "TV Shows & Dramas",
     description: "Binge-worthy TV series, crime sagas, sitcoms & acclaimed dramas",
     path: "/series",
@@ -46,7 +55,7 @@ export const APP_MODES: Record<AppMode, ModeInfo> = {
   manga: {
     id: "manga",
     label: "Manga",
-    icon: "📖",
+    icon: "manga",
     tagline: "Manhwa & Webtoons",
     description: "Mihon-style manga catalog, webtoons, comics & instant reader",
     path: "/manga",
@@ -81,7 +90,14 @@ export function ModeProvider({ children }: { children: React.ReactNode }) {
 
   // Sync mode state directly based on URL pathname
   useEffect(() => {
-    if (pathname.startsWith("/movies")) {
+    if (pathname.startsWith("/donghua")) {
+      setModeState("donghua");
+      try {
+        localStorage.setItem(STORAGE_KEY, "donghua");
+      } catch {
+        /* ignore */
+      }
+    } else if (pathname.startsWith("/movies")) {
       setModeState("movies");
       try {
         localStorage.setItem(STORAGE_KEY, "movies");

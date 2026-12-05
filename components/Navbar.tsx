@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Anime } from "@/lib/types";
 import { displayTitle, formatLabel } from "@/lib/types";
@@ -20,7 +20,6 @@ interface SearchDropdownResult {
 
 export function Navbar() {
   const router = useRouter();
-  const pathname = usePathname();
   const { mode, setMode, modesList, modeInfo } = useAppMode();
 
   const [query, setQuery] = useState("");
@@ -131,7 +130,7 @@ export function Navbar() {
                       : "text-muted hover:text-foreground hover:bg-surface-2"
                   }`}
                 >
-                  <span>{m.icon}</span>
+                  <ModeIcon id={m.id} size={13} />
                   <span>{m.label}</span>
                 </button>
               );
@@ -243,7 +242,7 @@ export function Navbar() {
         <div className="flex items-center gap-2 sm:gap-5">
           <nav className="hidden shrink-0 items-center gap-4 text-sm font-medium text-muted sm:flex">
             <Link
-              href="/search?q=trending"
+              href="/search"
               className="hover:text-foreground transition-colors"
             >
               Browse
@@ -388,8 +387,17 @@ export function Navbar() {
             mode === "anime" ? "text-accent font-bold" : "text-muted hover:text-foreground"
           }`}
         >
-          <span className="text-sm">⛩️</span>
+          <ModeIcon id="anime" size={16} />
           <span className="text-[10px] font-medium">Anime</span>
+        </button>
+        <button
+          onClick={() => handleModeSelect("donghua")}
+          className={`flex flex-1 flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+            mode === "donghua" ? "text-cyan-400 font-bold" : "text-muted hover:text-foreground"
+          }`}
+        >
+          <ModeIcon id="donghua" size={16} />
+          <span className="text-[10px] font-medium">Donghua</span>
         </button>
         <button
           onClick={() => handleModeSelect("movies")}
@@ -397,7 +405,7 @@ export function Navbar() {
             mode === "movies" ? "text-blue-500 font-bold" : "text-muted hover:text-foreground"
           }`}
         >
-          <span className="text-sm">🎬</span>
+          <ModeIcon id="movies" size={16} />
           <span className="text-[10px] font-medium">Movies</span>
         </button>
         <button
@@ -406,7 +414,7 @@ export function Navbar() {
             mode === "series" ? "text-emerald-500 font-bold" : "text-muted hover:text-foreground"
           }`}
         >
-          <span className="text-sm">📺</span>
+          <ModeIcon id="series" size={16} />
           <span className="text-[10px] font-medium">Series</span>
         </button>
         <button
@@ -415,18 +423,9 @@ export function Navbar() {
             mode === "manga" ? "text-amber-500 font-bold" : "text-muted hover:text-foreground"
           }`}
         >
-          <span className="text-sm">📖</span>
+          <ModeIcon id="manga" size={16} />
           <span className="text-[10px] font-medium">Manga</span>
         </button>
-        <Link
-          href="/watchlist"
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 text-muted hover:text-accent"
-        >
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
-          <span className="text-[10px] font-medium">Watchlist</span>
-        </Link>
       </div>
 
       {/* Mobile Drawer Overlay */}
@@ -473,7 +472,9 @@ export function Navbar() {
                       }`}
                     >
                       <div className="flex items-center justify-between w-full">
-                        <span className="text-xl">{m.icon}</span>
+                        <span className={isActive ? "text-accent" : "text-foreground"}>
+                          <ModeIcon id={m.id} size={18} />
+                        </span>
                         {isActive && (
                           <span className="h-2 w-2 rounded-full bg-accent animate-ping" />
                         )}
@@ -503,7 +504,7 @@ export function Navbar() {
               </div>
               <nav className="flex flex-col gap-1.5 text-sm font-semibold">
                 <Link
-                  href="/search?q=trending"
+                  href="/search"
                   onClick={() => setMenuOpen(false)}
                   className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-foreground hover:bg-surface-2 hover:text-accent transition-colors"
                 >
@@ -597,6 +598,46 @@ function MenuIcon() {
       <path d="M4 6h16M4 12h16M4 18h16" />
     </svg>
   );
+}
+
+function ModeIcon({ id, size = 15 }: { id: AppMode; size?: number }) {
+  switch (id) {
+    case "anime":
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3" />
+        </svg>
+      );
+    case "donghua":
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z" />
+          <path d="M2 17l10 5 10-5" />
+          <path d="M2 12l10 5 10-5" />
+        </svg>
+      );
+    case "movies":
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m2 8 20 0M7 4v4M17 4v4" />
+        </svg>
+      );
+    case "series":
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="7" width="20" height="15" rx="2" />
+          <polyline points="17 2 12 7 7 2" />
+        </svg>
+      );
+    case "manga":
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        </svg>
+      );
+  }
 }
 
 function CloseIcon() {

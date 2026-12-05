@@ -5,6 +5,7 @@ import { HeroSpotlight } from "@/components/HeroSpotlight";
 import { AnimeRow } from "@/components/AnimeRow";
 import { ContinueWatching } from "@/components/ContinueWatching";
 import { RecentEpisodes } from "@/components/RecentEpisodes";
+import { ReleaseScheduleStrip } from "@/components/ReleaseScheduleStrip";
 import type { Anime } from "@/lib/types";
 import type { AiringScheduleItem } from "@/lib/anilist";
 
@@ -34,6 +35,8 @@ export function AnimeModeLayout({
 
       <div className="relative z-10 flex flex-col gap-8 pt-8 sm:gap-12">
         <ContinueWatching />
+
+        <ReleaseScheduleStrip mode="anime" />
 
         {trending.length > 0 && (
           <AnimeRow

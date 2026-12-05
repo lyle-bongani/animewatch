@@ -6,13 +6,23 @@ import { AnimeCard } from "./AnimeCard";
 import type { Anime } from "@/lib/types";
 import { is3D } from "@/lib/types";
 
-export function DonghuaBrowser() {
+interface DonghuaBrowserProps {
+  forcedType?: "all" | "2d" | "3d";
+}
+
+export function DonghuaBrowser({ forcedType }: DonghuaBrowserProps = {}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Anime[]>([]);
   const [loading, setLoading] = useState(true);
   
   // Filter States
-  const [type, setType] = useState<"all" | "2d" | "3d">("all");
+  const [type, setType] = useState<"all" | "2d" | "3d">(forcedType ?? "all");
+
+  useEffect(() => {
+    if (forcedType) {
+      setType(forcedType);
+    }
+  }, [forcedType]);
   const [status, setStatus] = useState<string>("all");
   const [sort, setSort] = useState<string>("POPULARITY_DESC");
   const [genre, setGenre] = useState<string>("all");
@@ -27,7 +37,13 @@ export function DonghuaBrowser() {
       if (pageNum === 1) setLoading(true);
       else setFetchingMore(true);
 
-      const filters: any = {
+      const filters: {
+        countryOfOrigin: string;
+        sort: string[];
+        status?: string;
+        genres?: string[];
+        seasonYear?: number;
+      } = {
         countryOfOrigin: "CN",
         sort: [sort],
       };
@@ -36,7 +52,7 @@ export function DonghuaBrowser() {
       if (genre !== "all") filters.genres = [genre];
       if (year !== "all") filters.seasonYear = Number(year);
 
-      const res = await searchAnime(query, pageNum, 24, filters);
+      const res = await searchAnime(query, pageNum, 36, filters);
 
       // Client-side filtering for 2D/3D type
       let filteredMedia = res.media;

@@ -38,6 +38,7 @@ const CARD_FIELDS = `
   status
   season
   seasonYear
+  startDate { year month day }
   isAdult
   nextAiringEpisode { episode airingAt }
   countryOfOrigin
@@ -580,17 +581,23 @@ export async function getAnime(id: number | string): Promise<Anime | null> {
 export async function getDonghuaBySort(
   sort: string[],
   perPage = 24,
-  filters?: { is3D?: boolean; status?: string }
+  filters?: { is3D?: boolean; status?: string; page?: number; tags?: string[] }
 ): Promise<Anime[]> {
   const data = await gql<PageResult>(
-    `query ($perPage: Int, $sort: [MediaSort], $status: MediaStatus) {
-      Page(page: 1, perPage: $perPage) {
-        media(type: ANIME, countryOfOrigin: "CN", sort: $sort, status: $status) {
+    `query ($page: Int, $perPage: Int, $sort: [MediaSort], $status: MediaStatus, $tags: [String]) {
+      Page(page: $page, perPage: $perPage) {
+        media(type: ANIME, countryOfOrigin: "CN", sort: $sort, status: $status, tag_in: $tags) {
           ${CARD_FIELDS}
         }
       }
     }`,
-    { perPage, sort, status: filters?.status || undefined },
+    {
+      page: filters?.page || 1,
+      perPage,
+      sort,
+      status: filters?.status || undefined,
+      tags: filters?.tags && filters.tags.length > 0 ? filters.tags : undefined,
+    },
   );
   let results = data?.Page.media ?? [];
   if (filters?.is3D !== undefined) {
@@ -600,6 +607,92 @@ export async function getDonghuaBySort(
     });
   }
   return results;
+}
+
+export async function getDonghuaCatalogPages(
+  sort: string[],
+  pages = 2,
+  perPage = 50
+): Promise<Anime[]> {
+  const pageNums = Array.from({ length: pages }, (_, i) => i + 1);
+  const batches = await Promise.all(
+    pageNums.map((p) => getDonghuaBySort(sort, perPage, { page: p }).catch(() => [] as Anime[]))
+  );
+  const merged: Anime[] = [];
+  const seen = new Set<string>();
+  for (const batch of batches) {
+    for (const item of batch) {
+      const key = String(item.id);
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
+}
+
+export async function getAiringScheduleRange(
+  startSec: number,
+  endSec: number,
+  maxPages = 2
+): Promise<AiringScheduleItem[]> {
+  const pageCount = Math.max(1, Math.min(3, maxPages));
+  const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
+  const batches = await Promise.all(
+    pages.map((page) =>
+      gql<{
+        Page: {
+          airingSchedules: AiringScheduleItem[];
+        };
+      }>(
+        `query ($page: Int, $perPage: Int, $startSec: Int, $endSec: Int) {
+          Page(page: $page, perPage: $perPage) {
+            airingSchedules(airingAt_greater: $startSec, airingAt_lesser: $endSec, sort: TIME) {
+              episode
+              airingAt
+              media {
+                ${CARD_FIELDS}
+              }
+            }
+          }
+        }`,
+        { page, perPage: 50, startSec, endSec },
+        900
+      )
+        .then((d) => d?.Page.airingSchedules ?? [])
+        .catch(() => [] as AiringScheduleItem[])
+    )
+  );
+
+  const items: AiringScheduleItem[] = [];
+  const seen = new Set<string>();
+  for (const batch of batches) {
+    for (const item of batch) {
+      if (!item.media || item.media.isAdult) continue;
+      const key = `${item.media.id}-${item.episode}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        items.push(item);
+      }
+    }
+  }
+  return items;
+}
+
+export async function getUpcomingAnime(perPage = 36): Promise<Anime[]> {
+  const data = await gql<PageResult>(
+    `query ($perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(type: ANIME, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]) {
+          ${CARD_FIELDS}
+        }
+      }
+    }`,
+    { perPage },
+    1800
+  );
+  return (data?.Page.media ?? []).filter((m) => !m.isAdult);
 }
 
 export const DONGHUA_LIST_IDS = [

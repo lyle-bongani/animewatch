@@ -49,7 +49,7 @@ export function AdaptiveHome({
   return (
     <div className="w-full transition-all duration-300">
       {/* Active Layout based on current App Mode */}
-      {mode === "anime" && (
+      {(mode === "anime" || mode === "donghua") && (
         <AnimeModeLayout
           trending={animeData.trending}
           popular={animeData.popular}

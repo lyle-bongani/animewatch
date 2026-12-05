@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { AsuraSeriesCard } from "@/lib/asura";
 import { MihonMangaGrid } from "@/components/MihonMangaGrid";
 import { MangaSearchBar } from "@/components/MangaSearchBar";
+import { ReleaseScheduleStrip } from "@/components/ReleaseScheduleStrip";
 
 interface MangaModeLayoutProps {
   comics: AsuraSeriesCard[];
@@ -101,6 +102,10 @@ export function MangaModeLayout({ comics }: MangaModeLayoutProps) {
 
       {/* Main Catalog Container */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-10">
+          <ReleaseScheduleStrip mode="manga" embedded />
+        </div>
+
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-bold uppercase tracking-wider sm:text-2xl text-foreground flex items-center gap-2.5">
