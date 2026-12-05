@@ -3,12 +3,16 @@ import { ALL_GENRES } from "@/lib/genres";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Anime Genres & Categories - AnimeWatch",
-  description: "Explore anime, donghua, and series by genres including Action, Fantasy, Drama, Slice of Life, Adventure, Comedy, Romance, and more.",
+  title: "All Genres & Categories (Anime, Movies, TV Series) - AnimeWatch",
+  description:
+    "Explore Anime, Movies, TV Series, and Donghua across 70+ genres including Action, Documentary, Biography, Western, True Crime, Fantasy, Sci-Fi, Reality-TV, and more.",
 };
 
 export default function GenresPage() {
   const featured = ALL_GENRES.filter((g) => g.featured);
+  const cinemaGenres = ALL_GENRES.filter((g) => g.scope === "cinema").sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
   const sorted = [...ALL_GENRES].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
@@ -20,7 +24,7 @@ export default function GenresPage() {
           Browse by Genre
         </h1>
         <p className="mt-2 text-sm sm:text-base text-muted max-w-2xl">
-          Discover titles categorized by storytelling styles, world-building, themes, and demographics.
+          Discover Anime, Movies, TV Series, and Donghua categorized by storytelling styles, cinema categories, world-building, and themes.
         </p>
       </div>
 
@@ -61,6 +65,42 @@ export default function GenresPage() {
         </div>
       </section>
 
+      {/* Movies & TV Series Genres Beyond Anime */}
+      <section className="mb-14">
+        <div className="mb-5 flex items-center justify-between border-b border-border pb-3">
+          <h2 className="text-lg font-bold uppercase tracking-wider text-muted">
+            Movies & TV Series Genres
+          </h2>
+          <span className="text-xs text-muted font-semibold">
+            {cinemaGenres.length} Categories
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {cinemaGenres.map((g) => (
+            <Link
+              key={g.name}
+              href={g.href}
+              className="group flex flex-col justify-between rounded-xl border border-border/60 bg-surface p-3.5 transition-all hover:border-blue-500/60 hover:bg-surface-2 cursor-pointer"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-sm font-bold text-foreground group-hover:text-blue-400 transition-colors truncate">
+                    {g.name}
+                  </span>
+                </div>
+                <span className="mt-1 inline-block text-[10px] font-semibold text-blue-400/90 uppercase tracking-wider">
+                  {g.tag}
+                </span>
+              </div>
+              <p className="mt-2 line-clamp-2 text-[11px] text-muted/80 leading-snug">
+                {g.description}
+              </p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* Complete A-Z Directory */}
       <section>
         <div className="mb-5 flex items-center justify-between border-b border-border pb-3">
@@ -68,7 +108,7 @@ export default function GenresPage() {
             All Genres (A to Z)
           </h2>
           <span className="text-xs text-muted font-semibold">
-            {ALL_GENRES.length} Categories
+            {sorted.length} Categories
           </span>
         </div>
 

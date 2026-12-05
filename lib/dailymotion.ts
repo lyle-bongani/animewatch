@@ -1,6 +1,8 @@
 export interface DailymotionVideo {
   id: string;
   title: string;
+  allow_embed?: boolean;
+  embed_url?: string;
   thumbnail_240_url?: string;
   thumbnail_480_url?: string;
   thumbnail_720_url?: string;
@@ -36,14 +38,15 @@ export function formatViews(views?: number): string {
   return `${views} views`;
 }
 
+const DAILYMOTION_PLAYER_ID =
+  process.env.NEXT_PUBLIC_DAILYMOTION_PLAYER_ID || "x19jsm";
+
 export function getDailymotionEmbedUrl(videoId: string, autoplay = false): string {
   const params = new URLSearchParams({
-    autoplay: autoplay ? "1" : "0",
-    mute: "0",
-    "queue-enable": "0",
-    "ui-highlight": "e50914",
+    video: videoId,
   });
-  return `https://www.dailymotion.com/embed/video/${videoId}?${params.toString()}`;
+  if (autoplay) params.set("autoplay", "true");
+  return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${params.toString()}`;
 }
 
 export async function searchDailymotion(
@@ -55,6 +58,8 @@ export async function searchDailymotion(
     const fields = [
       "id",
       "title",
+      "allow_embed",
+      "embed_url",
       "thumbnail_240_url",
       "thumbnail_480_url",
       "thumbnail_720_url",
@@ -105,7 +110,7 @@ export async function searchDailymotion(
       }
     }
 
-    return list;
+    return list.filter((v) => v.allow_embed !== false);
   } catch (err) {
     console.error("Dailymotion search failed:", err);
     return [];

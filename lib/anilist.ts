@@ -316,6 +316,66 @@ export interface SearchFilters {
   countryOfOrigin?: string;
 }
 
+const ANILIST_OFFICIAL_GENRES = new Set([
+  "Action",
+  "Adventure",
+  "Comedy",
+  "Drama",
+  "Ecchi",
+  "Fantasy",
+  "Hentai",
+  "Horror",
+  "Mahou Shoujo",
+  "Mecha",
+  "Music",
+  "Mystery",
+  "Psychological",
+  "Romance",
+  "Sci-Fi",
+  "Slice of Life",
+  "Sports",
+  "Supernatural",
+  "Thriller",
+]);
+
+const ANILIST_GENRE_ALIASES: Record<string, string> = {
+  "Magical Girl": "Mahou Shoujo",
+  Sport: "Sports",
+  Anime: "",
+};
+
+const ANILIST_TAG_ALIASES: Record<string, string> = {
+  History: "Historical",
+  "Boys Love": "Boys' Love",
+  "Girls Love": "Yuri",
+  Cooking: "Food",
+  Gourmet: "Food",
+  Monsters: "Monster",
+  Robots: "Real Robot",
+  "Dementia": "Psychological",
+};
+
+const CINEMA_ONLY_GENRES = new Set([
+  "Animation",
+  "Anthology",
+  "Biography",
+  "Disaster",
+  "Documentary",
+  "Espionage",
+  "Film-Noir",
+  "Game-Show",
+  "Heist",
+  "K-Drama",
+  "Musical",
+  "Reality-TV",
+  "Short",
+  "Sitcom",
+  "Stand-Up",
+  "Talk-Show",
+  "True Crime",
+  "Western",
+]);
+
 export async function searchAnime(
   query: string,
   page = 1,
@@ -323,6 +383,33 @@ export async function searchAnime(
   filters?: SearchFilters,
 ): Promise<SearchResult> {
   const searchVal = query.trim() || undefined;
+
+  const genreIn: string[] = [];
+  const tagIn: string[] = [];
+  let onlyCinemaGenre = false;
+
+  if (filters?.genres && filters.genres.length > 0) {
+    let cinemaHits = 0;
+    for (const raw of filters.genres) {
+      if (CINEMA_ONLY_GENRES.has(raw)) {
+        cinemaHits++;
+        continue;
+      }
+      const mappedGenre = ANILIST_GENRE_ALIASES[raw] ?? raw;
+      if (mappedGenre && ANILIST_OFFICIAL_GENRES.has(mappedGenre)) {
+        genreIn.push(mappedGenre);
+      } else if (mappedGenre) {
+        tagIn.push(ANILIST_TAG_ALIASES[raw] ?? raw);
+      }
+    }
+    if (!searchVal && cinemaHits > 0 && genreIn.length === 0 && tagIn.length === 0) {
+      onlyCinemaGenre = true;
+    }
+  }
+
+  if (onlyCinemaGenre) {
+    return { media: [], hasNextPage: false, currentPage: page };
+  }
 
   // Build the sort list. If search value is present and sort is not specified, use SEARCH_MATCH.
   let sortList: string[] = ["POPULARITY_DESC"];
@@ -339,10 +426,10 @@ export async function searchAnime(
   const data = await gql<{
     Page: { pageInfo: { hasNextPage: boolean; currentPage: number }; media: Anime[] };
   }>(
-    `query ($search: String, $page: Int, $perPage: Int, $genres: [String], $format: MediaFormat, $status: MediaStatus, $season: MediaSeason, $seasonYear: Int, $sort: [MediaSort], $country: CountryCode) {
+    `query ($search: String, $page: Int, $perPage: Int, $genres: [String], $tags: [String], $format: MediaFormat, $status: MediaStatus, $season: MediaSeason, $seasonYear: Int, $sort: [MediaSort], $country: CountryCode) {
       Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage currentPage }
-        media(type: ANIME, search: $search, countryOfOrigin: $country, genre_in: $genres, format: $format, status: $status, season: $season, seasonYear: $seasonYear, sort: $sort) {
+        media(type: ANIME, search: $search, countryOfOrigin: $country, genre_in: $genres, tag_in: $tags, format: $format, status: $status, season: $season, seasonYear: $seasonYear, sort: $sort) {
           ${CARD_FIELDS}
         }
       }
@@ -351,7 +438,8 @@ export async function searchAnime(
       search: searchVal,
       page,
       perPage,
-      genres: filters?.genres && filters.genres.length > 0 ? filters.genres : undefined,
+      genres: genreIn.length > 0 ? genreIn : undefined,
+      tags: tagIn.length > 0 ? tagIn : undefined,
       format: filters?.format || undefined,
       status: filters?.status || undefined,
       season: filters?.season || undefined,

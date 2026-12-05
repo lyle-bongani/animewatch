@@ -4,19 +4,14 @@ import { Suspense } from "react";
 import { AnimeCard } from "@/components/AnimeCard";
 import { MangaCard } from "@/components/MangaCard";
 import { SearchFilters } from "@/components/SearchFilters";
-import {
-  searchAnime,
-  getTrending,
-  getPopular,
-  getTopRated,
-  getAiringNow,
-} from "@/lib/anilist";
+import { searchAnime, getTrending } from "@/lib/anilist";
 import {
   getCinemetaMovies,
   getCinemetaSeries,
+  resolveCinemetaGenre,
   searchCinemeta,
 } from "@/lib/cinemeta";
-import { searchAsura, type AsuraSeriesCard } from "@/lib/asura";
+import { getAsuraLatest, searchAsura, type AsuraSeriesCard } from "@/lib/asura";
 import type { Anime } from "@/lib/types";
 
 type SP = Promise<{
@@ -31,22 +26,57 @@ type SP = Promise<{
   sort?: string;
 }>;
 
-// Shortcut queries used by the home page and header "View All" / navigation links.
-const BROWSE: Record<string, { title: string; load: () => Promise<Anime[]> }> = {
-  trending: { title: "Trending Now", load: () => getTrending(30) },
-  airing: { title: "Airing Now", load: () => getAiringNow(30) },
-  top: { title: "Top Rated", load: () => getTopRated(30) },
-  popular: { title: "Popular Anime", load: () => getPopular(30) },
-  movies: { title: "Movies & Blockbusters", load: () => getCinemetaMovies(undefined, 30) },
-  movie: { title: "Movies & Blockbusters", load: () => getCinemetaMovies(undefined, 30) },
-  series: { title: "TV Shows & Series", load: () => getCinemetaSeries(undefined, 30) },
-  tv: { title: "TV Shows & Series", load: () => getCinemetaSeries(undefined, 30) },
-  new: { title: "New Releases", load: () => searchAnime("", 1, 30, { sort: ["START_DATE_DESC"] }).then((r) => r.media) },
+interface ShortcutPreset {
+  title: string;
+  type?: string;
+  genre?: string;
+  sort?: string;
+  status?: string;
+}
+
+const SHORTCUTS: Record<string, ShortcutPreset> = {
+  trending: { title: "Trending Now", type: "anime", sort: "TRENDING_DESC" },
+  popular: { title: "Popular Anime", type: "anime", sort: "POPULARITY_DESC" },
+  top: { title: "Top Rated", type: "anime", sort: "SCORE_DESC" },
+  airing: { title: "Airing Now", type: "anime", status: "RELEASING", sort: "TRENDING_DESC" },
+  new: { title: "New Releases", type: "anime", sort: "START_DATE_DESC" },
+  movies: { title: "Movies & Blockbusters", type: "movies" },
+  movie: { title: "Movies & Blockbusters", type: "movies" },
+  series: { title: "TV Shows & Series", type: "series" },
+  tv: { title: "TV Shows & Series", type: "series" },
+  "action movies": { title: "Action Movies", type: "movies", genre: "Action" },
+  "scifi movies": { title: "Sci-Fi Movies", type: "movies", genre: "Sci-Fi" },
+  "drama movies": { title: "Drama Movies", type: "movies", genre: "Drama" },
+  "comedy movies": { title: "Comedy Movies", type: "movies", genre: "Comedy" },
+  "crime series": { title: "Crime & Mystery Series", type: "series", genre: "Crime" },
+  "drama series": { title: "Drama Series", type: "series", genre: "Drama" },
+  "action series": { title: "Action Series", type: "series", genre: "Action" },
+  "comedy series": { title: "Comedy Series", type: "series", genre: "Comedy" },
 };
 
+function sortCinemaItems(items: Anime[], sortKey?: string, yearFilter?: number): Anime[] {
+  let list = yearFilter ? items.filter((item) => item.seasonYear === yearFilter) : [...items];
+  if (sortKey === "SCORE_DESC") {
+    list = list.sort((a, b) => (b.averageScore ?? 0) - (a.averageScore ?? 0));
+  } else if (sortKey === "START_DATE_DESC") {
+    list = list.sort((a, b) => (b.seasonYear ?? 0) - (a.seasonYear ?? 0));
+  } else if (sortKey === "START_DATE") {
+    list = list.sort((a, b) => (a.seasonYear ?? 9999) - (b.seasonYear ?? 9999));
+  }
+  return list;
+}
+
 export async function generateMetadata({ searchParams }: { searchParams: SP }): Promise<Metadata> {
-  const { q } = await searchParams;
-  return { title: q ? `Search: ${q} — AnimeWatch` : "Browse Catalog — AnimeWatch" };
+  const { q, genre, type } = await searchParams;
+  if (q && !SHORTCUTS[q.trim().toLowerCase()]) {
+    return { title: `Search: ${q} — AnimeWatch` };
+  }
+  if (genre) {
+    return { title: `${genre} — Browse Catalog — AnimeWatch` };
+  }
+  if (type === "movies") return { title: "Movies Catalog — AnimeWatch" };
+  if (type === "series") return { title: "TV Series Catalog — AnimeWatch" };
+  return { title: "Browse Catalog — AnimeWatch" };
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: SP }) {
@@ -62,77 +92,145 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
     sort,
   } = await searchParams;
 
-  const query = q.trim();
+  const rawQuery = q.trim();
+  const shortcut = SHORTCUTS[rawQuery.toLowerCase()];
+
+  const effectiveQuery = shortcut ? "" : rawQuery;
+  const effectiveType = (type && type !== "all" ? type : shortcut?.type || type || "all").toLowerCase();
+  const effectiveGenre = genre || shortcut?.genre;
+  const effectiveStatus = status || shortcut?.status;
+  const effectiveSort = sort || shortcut?.sort;
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
-  const selectedType = (type || "all").toLowerCase();
+  const parsedYear = year ? parseInt(year, 10) || undefined : undefined;
+  const hasFilters = !!(effectiveGenre || format || effectiveStatus || season || parsedYear || effectiveSort);
 
-  const hasFilters = !!(genre || format || status || season || year || sort);
-  const browse = !hasFilters && selectedType === "all" ? BROWSE[query.toLowerCase()] : null;
+  let heading = "Browse Catalog";
+  if (effectiveQuery) {
+    heading = `Results for "${effectiveQuery}"`;
+  } else if (shortcut && !genre && !format && !status && !season && !year && !sort) {
+    heading = shortcut.title;
+  } else if (effectiveGenre) {
+    const typeLabel =
+      effectiveType === "movies"
+        ? "Movies"
+        : effectiveType === "series"
+        ? "TV Series"
+        : effectiveType === "anime"
+        ? "Anime"
+        : "Catalog";
+    heading = `${effectiveGenre} ${typeLabel}`;
+  } else if (effectiveType === "movies") {
+    heading = "Movies & Blockbusters";
+  } else if (effectiveType === "series") {
+    heading = "TV Shows & Series";
+  } else if (effectiveType === "manga") {
+    heading = "Manga & Webtoons";
+  } else if (effectiveType === "anime") {
+    heading = effectiveSort === "SCORE_DESC" ? "Top Rated Anime" : effectiveSort === "TRENDING_DESC" ? "Trending Anime" : "Anime Catalog";
+  } else if (hasFilters) {
+    heading = "Filtered Catalog";
+  }
 
-  let heading: string;
   let animeItems: Anime[] = [];
   let movieItems: Anime[] = [];
   let seriesItems: Anime[] = [];
   let mangaItems: AsuraSeriesCard[] = [];
   let hasNextPage = false;
 
-  if (browse) {
-    heading = browse.title;
-    animeItems = await browse.load();
-  } else if (query || hasFilters) {
+  const cinemetaSkip = (pageNum - 1) * 24;
+  const wantsAnime = effectiveType === "all" || effectiveType === "anime";
+  const wantsMovies = effectiveType === "all" || effectiveType === "movies";
+  const wantsSeries = effectiveType === "all" || effectiveType === "series";
+  const wantsManga = effectiveType === "manga" || (effectiveType === "all" && !!effectiveQuery);
+
+  const shouldFetchDefaultTrending =
+    !effectiveQuery && !hasFilters && effectiveType === "all" && pageNum === 1;
+
+  if (shouldFetchDefaultTrending) {
+    const [trend, movies, series] = await Promise.all([
+      getTrending(18).catch(() => []),
+      getCinemetaMovies(undefined, 12, 0).catch(() => []),
+      getCinemetaSeries(undefined, 12, 0).catch(() => []),
+    ]);
+    animeItems = trend;
+    movieItems = movies;
+    seriesItems = series;
+    hasNextPage = true;
+  } else {
     const filters = {
-      genres: genre ? [genre] : undefined,
+      genres: effectiveGenre ? [effectiveGenre] : undefined,
       format: format || undefined,
-      status: status || undefined,
+      status: effectiveStatus || undefined,
       season: season || undefined,
-      seasonYear: year ? parseInt(year, 10) || undefined : undefined,
-      sort: sort ? [sort] : undefined,
+      seasonYear: parsedYear,
+      sort: effectiveSort ? [effectiveSort] : undefined,
     };
 
-    // Parallel fetch based on selected category type
-    const [animeRes, cinemetaRes, asuraRes] = await Promise.all([
-      selectedType === "manga"
-        ? Promise.resolve({ media: [], hasNextPage: false })
-        : searchAnime(query, pageNum, 24, filters).catch(() => ({ media: [], hasNextPage: false })),
-      selectedType === "manga" || selectedType === "anime" || pageNum > 1
-        ? Promise.resolve([])
-        : query
-        ? searchCinemeta(query, 20).catch(() => [])
-        : Promise.resolve([]),
-      selectedType === "movies" || selectedType === "series" || selectedType === "anime" || pageNum > 1
-        ? Promise.resolve([])
-        : query
-        ? searchAsura(query).catch(() => [])
-        : Promise.resolve([]),
+    const movieGenre = resolveCinemetaGenre(effectiveGenre, "movie");
+    const seriesGenre = resolveCinemetaGenre(effectiveGenre, "series");
+
+    const skipCinemaBecauseAnimeOnlyGenre = !!effectiveGenre && !movieGenre && !seriesGenre;
+    const skipCinemaBecauseAnimeParams = !!(format && format !== "MOVIE" && format !== "TV") || !!season;
+
+    const animePromise = wantsAnime
+      ? searchAnime(effectiveQuery, pageNum, 24, filters).catch(() => ({
+          media: [],
+          hasNextPage: false,
+          currentPage: pageNum,
+        }))
+      : Promise.resolve({ media: [], hasNextPage: false, currentPage: pageNum });
+
+    const cinemetaSearchPromise =
+      (wantsMovies || wantsSeries) && effectiveQuery && pageNum === 1
+        ? searchCinemeta(effectiveQuery, 24).catch(() => [])
+        : Promise.resolve([] as Anime[]);
+
+    const moviesCatalogPromise =
+      wantsMovies && !effectiveQuery && !skipCinemaBecauseAnimeOnlyGenre && !skipCinemaBecauseAnimeParams && (!effectiveGenre || movieGenre)
+        ? getCinemetaMovies(movieGenre || undefined, 24, cinemetaSkip).catch(() => [])
+        : Promise.resolve([] as Anime[]);
+
+    const seriesCatalogPromise =
+      wantsSeries && !effectiveQuery && !skipCinemaBecauseAnimeOnlyGenre && !skipCinemaBecauseAnimeParams && (!effectiveGenre || seriesGenre)
+        ? getCinemetaSeries(seriesGenre || undefined, 24, cinemetaSkip).catch(() => [])
+        : Promise.resolve([] as Anime[]);
+
+    const mangaPromise = wantsManga
+      ? effectiveQuery
+        ? pageNum === 1
+          ? searchAsura(effectiveQuery).catch(() => [])
+          : Promise.resolve([])
+        : getAsuraLatest(pageNum).catch(() => [])
+      : Promise.resolve([]);
+
+    const [animeRes, cinemetaSearched, moviesCatalog, seriesCatalog, asuraRes] = await Promise.all([
+      animePromise,
+      cinemetaSearchPromise,
+      moviesCatalogPromise,
+      seriesCatalogPromise,
+      mangaPromise,
     ]);
 
-    heading = query ? `Results for "${query}"` : genre ? `${genre} Catalog` : "Filtered Catalog";
-    hasNextPage = animeRes.hasNextPage;
-
-    // Filter cinemeta into movies and TV series
-    const cinemetaMovies = cinemetaRes.filter((item) => item.format === "MOVIE");
-    const cinemetaSeries = cinemetaRes.filter((item) => item.format !== "MOVIE");
-
-    if (selectedType === "movies") {
-      movieItems = cinemetaMovies;
-      animeItems = animeRes.media.filter((item) => item.format === "MOVIE");
-    } else if (selectedType === "series") {
-      seriesItems = cinemetaSeries;
-      animeItems = animeRes.media.filter((item) => item.format !== "MOVIE");
-    } else if (selectedType === "anime") {
+    if (wantsAnime) {
       animeItems = animeRes.media;
-    } else if (selectedType === "manga") {
-      mangaItems = asuraRes;
-    } else {
-      // "all": present all discovered items
-      animeItems = animeRes.media;
-      movieItems = cinemetaMovies;
-      seriesItems = cinemetaSeries;
-      mangaItems = asuraRes;
     }
-  } else {
-    heading = "Browse Catalog";
-    animeItems = await getTrending(30);
+
+    if (effectiveQuery) {
+      const searchedMovies = cinemetaSearched.filter((item) => item.format === "MOVIE");
+      const searchedSeries = cinemetaSearched.filter((item) => item.format !== "MOVIE");
+      if (wantsMovies) movieItems = sortCinemaItems(searchedMovies, effectiveSort, parsedYear);
+      if (wantsSeries) seriesItems = sortCinemaItems(searchedSeries, effectiveSort, parsedYear);
+    } else {
+      if (wantsMovies) movieItems = sortCinemaItems(moviesCatalog, effectiveSort, parsedYear);
+      if (wantsSeries) seriesItems = sortCinemaItems(seriesCatalog, effectiveSort, parsedYear);
+    }
+
+    mangaItems = asuraRes;
+    hasNextPage =
+      animeRes.hasNextPage ||
+      movieItems.length >= 20 ||
+      seriesItems.length >= 20 ||
+      mangaItems.length >= 15;
   }
 
   // Combine video media items while preventing duplicate IDs
@@ -140,7 +238,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
   const seenIds = new Set<string>();
 
   for (const item of [...movieItems, ...seriesItems, ...animeItems]) {
-    const key = `${item.id}`;
+    const key = `${item.format || "MEDIA"}-${item.id}`;
     if (!seenIds.has(key)) {
       seenIds.add(key);
       combinedMedia.push(item);
@@ -151,32 +249,39 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
 
   const buildTypeUrl = (t: string) => {
     const params = new URLSearchParams();
-    if (query) params.set("q", query);
+    if (effectiveQuery) params.set("q", effectiveQuery);
     if (t !== "all") params.set("type", t);
-    if (genre) params.set("genre", genre);
+    if (effectiveGenre) params.set("genre", effectiveGenre);
+    if (t === "all" || t === "anime") {
+      if (format) params.set("format", format);
+      if (effectiveStatus) params.set("status", effectiveStatus);
+      if (season) params.set("season", season);
+    }
+    if (parsedYear) params.set("year", String(parsedYear));
+    if (effectiveSort) params.set("sort", effectiveSort);
     return `/search?${params.toString()}`;
   };
 
   const buildPageUrl = (targetPage: number) => {
     const params = new URLSearchParams();
-    if (query) params.set("q", query);
-    if (selectedType !== "all") params.set("type", selectedType);
-    if (genre) params.set("genre", genre);
+    if (effectiveQuery) params.set("q", effectiveQuery);
+    if (effectiveType !== "all") params.set("type", effectiveType);
+    if (effectiveGenre) params.set("genre", effectiveGenre);
     if (format) params.set("format", format);
-    if (status) params.set("status", status);
+    if (effectiveStatus) params.set("status", effectiveStatus);
     if (season) params.set("season", season);
-    if (year) params.set("year", year);
-    if (sort) params.set("sort", sort);
+    if (parsedYear) params.set("year", String(parsedYear));
+    if (effectiveSort) params.set("sort", effectiveSort);
     params.set("page", String(targetPage));
     return `/search?${params.toString()}`;
   };
 
   const TYPE_TABS = [
-    { id: "all", label: "All Results", icon: "🌐" },
-    { id: "anime", label: "Anime", icon: "⛩️" },
-    { id: "movies", label: "Movies", icon: "🎬" },
-    { id: "series", label: "TV Series", icon: "📺" },
-    { id: "manga", label: "Manga", icon: "📖" },
+    { id: "all", label: "All Results" },
+    { id: "anime", label: "Anime" },
+    { id: "movies", label: "Movies" },
+    { id: "series", label: "TV Series" },
+    { id: "manga", label: "Manga" },
   ];
 
   return (
@@ -188,7 +293,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
         </Link>
         <span>/</span>
         <span className="text-foreground font-medium">
-          {browse ? browse.title : query ? `"${query}"` : genre ? genre : "Search"}
+          {effectiveQuery ? `"${effectiveQuery}"` : effectiveGenre ? effectiveGenre : heading}
         </span>
       </div>
 
@@ -197,39 +302,66 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
           <h1 className="text-2xl font-extrabold sm:text-3xl text-white tracking-tight">
             {heading}
           </h1>
-          {(query || hasFilters) && !browse && (
+          {(effectiveQuery || hasFilters || effectiveType !== "all") && (
             <p className="mt-1 text-xs sm:text-sm text-muted">
-              {totalResultsCount} title(s) found across Anime, Movies, Series, and Manga
+              {totalResultsCount} title(s) found
+              {effectiveType === "all" ? " across Anime, Movies, Series, and Manga" : ""}
             </p>
           )}
         </div>
 
         {/* Content Type Filter Pills */}
-        {!browse && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-            {TYPE_TABS.map((tab) => {
-              const isActive = selectedType === tab.id;
-              return (
-                <Link
-                  key={tab.id}
-                  href={buildTypeUrl(tab.id)}
-                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-                    isActive
-                      ? "bg-accent text-white shadow-md shadow-accent/25 scale-105"
-                      : "border border-border/80 bg-surface text-muted hover:text-foreground hover:bg-surface-2"
-                  }`}
-                >
-                  <span>{tab.icon}</span>
-                  <span>{tab.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          {TYPE_TABS.map((tab) => {
+            const isActive = effectiveType === tab.id;
+            return (
+              <Link
+                key={tab.id}
+                href={buildTypeUrl(tab.id)}
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
+                  isActive
+                    ? "bg-accent text-white shadow-md shadow-accent/25 scale-105"
+                    : "border border-border/80 bg-surface text-muted hover:text-foreground hover:bg-surface-2"
+                }`}
+              >
+                {tab.id === "all" && (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                  </svg>
+                )}
+                {tab.id === "anime" && (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <polygon points="5 3 19 12 5 21 5 3" />
+                  </svg>
+                )}
+                {tab.id === "movies" && (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <path d="m2 8 20 0M7 4v4M17 4v4" />
+                  </svg>
+                )}
+                {tab.id === "series" && (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <rect x="2" y="7" width="20" height="15" rx="2" />
+                    <polyline points="17 2 12 7 7 2" />
+                  </svg>
+                )}
+                {tab.id === "manga" && (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                  </svg>
+                )}
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
 
       {/* Advanced Filter drawer */}
-      {!browse && selectedType !== "manga" && (
+      {effectiveType !== "manga" && (
         <Suspense
           fallback={
             <div className="mb-6 h-20 w-full animate-pulse rounded-xl border border-border bg-surface" />
@@ -257,9 +389,13 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
               <path d="m21 21-4.3-4.3" />
             </svg>
           </div>
-          <h2 className="text-lg font-bold text-foreground">No matches found for &ldquo;{query}&rdquo;</h2>
+          <h2 className="text-lg font-bold text-foreground">
+            {effectiveQuery
+              ? `No matches found for "${effectiveQuery}"`
+              : "No titles found for the selected filters"}
+          </h2>
           <p className="mt-1 max-w-sm text-xs sm:text-sm text-muted">
-            We couldn&apos;t find anything matching your search. Check spelling or try browsing popular titles.
+            Try switching category tabs or clearing some filters to discover more titles.
           </p>
           <Link
             href="/search"
@@ -287,7 +423,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
                     mode={
                       item.format === "MOVIE"
                         ? "movies"
-                        : (item.streamingEpisodes?.length ?? 0) > 1
+                        : String(item.id).startsWith("tt")
                         ? "series"
                         : "anime"
                     }
@@ -317,7 +453,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
       )}
 
       {/* Pagination Controls */}
-      {!browse && (query || hasFilters) && selectedType !== "manga" && (pageNum > 1 || hasNextPage) && (
+      {(pageNum > 1 || hasNextPage) && (
         <div className="mt-12 flex items-center justify-center gap-3">
           {pageNum > 1 && (
             <Link

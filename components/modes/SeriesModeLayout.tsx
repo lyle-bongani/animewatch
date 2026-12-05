@@ -47,7 +47,7 @@ export function SeriesModeLayout({
           <AnimeRow
             title="Top 10 Binge-Worthy TV Shows Today"
             items={trending.slice(0, 10)}
-            href="/search?q=series"
+            href="/search?type=series"
             numbered
             mode="series"
           />
@@ -57,7 +57,7 @@ export function SeriesModeLayout({
           <AnimeRow
             title="Crime, Mystery & Detective Sagas"
             items={crime}
-            href="/search?q=crime%20series"
+            href="/search?type=series&genre=Crime"
             mode="series"
           />
         )}
@@ -66,7 +66,7 @@ export function SeriesModeLayout({
           <AnimeRow
             title="Critically Acclaimed Drama Series"
             items={drama}
-            href="/search?q=drama%20series"
+            href="/search?type=series&genre=Drama"
             mode="series"
           />
         )}
@@ -75,7 +75,7 @@ export function SeriesModeLayout({
           <AnimeRow
             title="Action, Supernatural & Sci-Fi Shows"
             items={action}
-            href="/search?q=action%20series"
+            href="/search?type=series&genre=Action"
             mode="series"
           />
         )}
@@ -84,7 +84,7 @@ export function SeriesModeLayout({
           <AnimeRow
             title="Comedy Series, Sitcoms & Parodies"
             items={comedy}
-            href="/search?q=comedy%20series"
+            href="/search?type=series&genre=Comedy"
             mode="series"
           />
         )}

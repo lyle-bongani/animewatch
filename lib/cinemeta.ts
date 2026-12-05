@@ -54,6 +54,7 @@ export function toAnimeModel(meta: CinemetaMeta): Anime {
     id: primaryId,
     idMal: primaryId,
     imdbId: primaryId,
+    tmdbId: meta.moviedb_id ?? null,
     title: {
       english: meta.name,
       romaji: meta.name,
@@ -78,11 +79,82 @@ export function toAnimeModel(meta: CinemetaMeta): Anime {
   };
 }
 
-export async function getCinemetaMovies(genre?: string, limit = 20): Promise<Anime[]> {
+const CINEMETA_MOVIE_GENRES = new Set([
+  "Action", "Adventure", "Animation", "Biography", "Comedy", "Crime",
+  "Documentary", "Drama", "Family", "Fantasy", "History", "Horror",
+  "Mystery", "Romance", "Sci-Fi", "Sport", "Thriller", "War", "Western",
+]);
+
+const CINEMETA_SERIES_GENRES = new Set([
+  ...CINEMETA_MOVIE_GENRES,
+  "Reality-TV", "Talk-Show", "Game-Show",
+]);
+
+const CINEMETA_GENRE_ALIASES: Record<string, string> = {
+  Sports: "Sport",
+  Historical: "History",
+  "True Crime": "Crime",
+  Heist: "Crime",
+  Detective: "Crime",
+  Police: "Crime",
+  "Film-Noir": "Crime",
+  Sitcom: "Comedy",
+  "Stand-Up": "Comedy",
+  Parody: "Comedy",
+  Short: "Comedy",
+  "K-Drama": "Drama",
+  Anthology: "Drama",
+  Musical: "Drama",
+  Music: "Drama",
+  Suspense: "Thriller",
+  Psychological: "Thriller",
+  Espionage: "Thriller",
+  Superhero: "Action",
+  "Martial Arts": "Action",
+  Disaster: "Action",
+  Military: "War",
+  Cyberpunk: "Sci-Fi",
+  Space: "Sci-Fi",
+  "Post-Apocalyptic": "Sci-Fi",
+  "Time Travel": "Sci-Fi",
+  Aliens: "Sci-Fi",
+  Supernatural: "Horror",
+  Vampire: "Horror",
+  Zombies: "Horror",
+  Demons: "Horror",
+  Monsters: "Horror",
+  Magic: "Fantasy",
+  Mythology: "Fantasy",
+  Isekai: "Fantasy",
+  "Urban Fantasy": "Fantasy",
+  Survival: "Adventure",
+  Kids: "Family",
+};
+
+export function resolveCinemetaGenre(
+  genre: string | undefined,
+  mediaType: "movie" | "series"
+): string | null {
+  if (!genre) return null;
+  const supported = mediaType === "movie" ? CINEMETA_MOVIE_GENRES : CINEMETA_SERIES_GENRES;
+  if (supported.has(genre)) return genre;
+  const mapped = CINEMETA_GENRE_ALIASES[genre];
+  if (mapped && supported.has(mapped)) return mapped;
+  return null;
+}
+
+function buildCinemetaCatalogUrl(type: "movie" | "series", genre?: string, skip = 0): string {
+  const extras: string[] = [];
+  if (genre) extras.push(`genre=${encodeURIComponent(genre)}`);
+  if (skip > 0) extras.push(`skip=${skip}`);
+  return extras.length > 0
+    ? `https://v3-cinemeta.strem.io/catalog/${type}/top/${extras.join("&")}.json`
+    : `https://v3-cinemeta.strem.io/catalog/${type}/top.json`;
+}
+
+export async function getCinemetaMovies(genre?: string, limit = 20, skip = 0): Promise<Anime[]> {
   try {
-    const url = genre
-      ? `https://v3-cinemeta.strem.io/catalog/movie/top/genre=${encodeURIComponent(genre)}.json`
-      : `https://v3-cinemeta.strem.io/catalog/movie/top.json`;
+    const url = buildCinemetaCatalogUrl("movie", genre, skip);
 
     const res = await fetch(url, {
       next: { revalidate: 3600 },
@@ -99,11 +171,9 @@ export async function getCinemetaMovies(genre?: string, limit = 20): Promise<Ani
   }
 }
 
-export async function getCinemetaSeries(genre?: string, limit = 20): Promise<Anime[]> {
+export async function getCinemetaSeries(genre?: string, limit = 20, skip = 0): Promise<Anime[]> {
   try {
-    const url = genre
-      ? `https://v3-cinemeta.strem.io/catalog/series/top/genre=${encodeURIComponent(genre)}.json`
-      : `https://v3-cinemeta.strem.io/catalog/series/top.json`;
+    const url = buildCinemetaCatalogUrl("series", genre, skip);
 
     const res = await fetch(url, {
       next: { revalidate: 3600 },

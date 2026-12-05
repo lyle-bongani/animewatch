@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { SERVERS, getServer, type AudioType } from "@/lib/servers";
+import { getServer, getServersForMedia, type AudioType, type MediaKind } from "@/lib/servers";
 import type { Anime, StreamingEpisode } from "@/lib/types";
 import { displayTitle, stripHtml, formatLabel, groupRelations, isStraight18 } from "@/lib/types";
 import {
@@ -50,20 +50,25 @@ export function WatchClient({
     return initialEpisode;
   }, [streamingEpisodes, initialSeason, initialEpisode]);
 
+  const resolvedImdbId =
+    anime.imdbId || (String(anime.id).includes("tt") ? String(anime.id) : null);
+
+  const mediaKind: MediaKind = resolvedImdbId
+    ? anime.format === "MOVIE" || anime.format === "movie"
+      ? "movie"
+      : "tv"
+    : isChinese
+    ? "donghua"
+    : "anime";
+
+  const availableServers = useMemo(() => getServersForMedia(mediaKind), [mediaKind]);
+
   const [episode, setEpisode] = useState(computedInitialIndex);
-  const [serverId, setServerId] = useState(() => {
-    if (isChinese) return "luciferdonghua";
-    return SERVERS.find((s) => s.id === "vidnest")?.id ?? SERVERS[0].id;
-  });
+  const [serverId, setServerId] = useState(() => availableServers[0]?.id ?? "vidnest");
   const [type, setType] = useState<AudioType>("sub");
   const [search, setSearch] = useState("");
   const [iframeKey, setIframeKey] = useState(0);
   const [lightOff, setLightOff] = useState(false);
-
-  // Dynamic Lucifer resolved servers
-  const [luciferServers, setLuciferServers] = useState<{ label: string; embedUrl: string }[]>([]);
-  const [selectedLuciferIdx, setSelectedLuciferIdx] = useState(0);
-  const [luciferLoading, setLuciferLoading] = useState(false);
 
   // Dynamic Dailymotion resolved video streams
   const [dailymotionVideos, setDailymotionVideos] = useState<DailymotionVideo[]>([]);
@@ -71,7 +76,7 @@ export function WatchClient({
   const [dailymotionLoading, setDailymotionLoading] = useState(false);
   const [dmSearchInput, setDmSearchInput] = useState("");
 
-  const server = getServer(serverId);
+  const server = getServer(serverId, mediaKind);
   const animeTitle = displayTitle(anime);
   const slug = (anime.title.english || anime.title.romaji || "")
     .toLowerCase()
@@ -82,13 +87,11 @@ export function WatchClient({
   const seasonNum = currentEpMeta?.season || initialSeason || 1;
   const epNum = currentEpMeta?.episode || episode;
 
-  const resolvedImdbId =
-    anime.imdbId || (String(anime.id).includes("tt") ? String(anime.id) : null);
-
   const defaultSrc = server.build({
     anilistId: anime.id,
     malId: anime.idMal,
     imdbId: resolvedImdbId,
+    tmdbId: anime.tmdbId,
     season: seasonNum,
     episode: epNum,
     type,
@@ -115,32 +118,6 @@ export function WatchClient({
         setDailymotionLoading(false);
       });
   }
-
-  // Dynamically resolve Lucifer Donghua iframes when Lucifer server is selected
-  useEffect(() => {
-    if (serverId !== "luciferdonghua") return;
-    let isSubbed = true;
-    setLuciferLoading(true);
-    fetch(`/api/search?mode=lucifer&q=${encodeURIComponent(animeTitle)}&ep=${episode}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (!isSubbed) return;
-        if (data.servers && data.servers.length > 0) {
-          setLuciferServers(data.servers);
-          setSelectedLuciferIdx(0);
-        } else {
-          setLuciferServers([]);
-        }
-      })
-      .catch((e) => console.error(e))
-      .finally(() => {
-        if (isSubbed) setLuciferLoading(false);
-      });
-
-    return () => {
-      isSubbed = false;
-    };
-  }, [serverId, animeTitle, episode]);
 
   // Dynamically resolve Dailymotion API video streams when Dailymotion server is selected
   useEffect(() => {
@@ -172,16 +149,10 @@ export function WatchClient({
     };
   }, [serverId, animeTitle, anime.title.native, episode]);
 
-  const dailymotionSrc = dailymotionVideos[selectedDailymotionIdx]
-    ? getDailymotionEmbedUrl(dailymotionVideos[selectedDailymotionIdx].id)
+  const selectedDm = dailymotionVideos[selectedDailymotionIdx];
+  const dailymotionSrc = selectedDm
+    ? getDailymotionEmbedUrl(selectedDm.id)
     : defaultSrc;
-
-  const activeSrc =
-    serverId === "luciferdonghua" && luciferServers.length > 0
-      ? luciferServers[selectedLuciferIdx]?.embedUrl || defaultSrc
-      : serverId === "dailymotion" && dailymotionVideos.length > 0
-      ? dailymotionSrc
-      : defaultSrc;
 
   // Keep the URL shareable without a full navigation.
   useEffect(() => {
@@ -290,46 +261,7 @@ export function WatchClient({
         {/* Player column */}
         <div className={lightOff ? "relative z-50" : ""}>
           <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-black shadow-2xl touch-manipulation">
-            {serverId === "luciferdonghua" ? (
-              luciferLoading ? (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center bg-surface">
-                  <span className="h-10 w-10 animate-spin rounded-full border-3 border-accent border-t-transparent" />
-                  <p className="text-sm font-semibold text-muted">Resolving Lucifer Donghua iframe players...</p>
-                </div>
-              ) : luciferServers.length > 0 ? (
-                <iframe
-                  key={`${iframeKey}-${selectedLuciferIdx}`}
-                  src={activeSrc}
-                  title={`${displayTitle(anime)} — Episode ${episode}`}
-                  allowFullScreen
-                  allow="autoplay; fullscreen; encrypted-media; picture-in-picture; accelerometer; gyroscope; clipboard-write; web-share"
-                  referrerPolicy={server.referrerPolicy || "no-referrer-when-downgrade"}
-                  className="h-full w-full border-0"
-                />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-surface-2 via-surface to-background">
-                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent shadow-inner">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="5 3 19 12 5 21 5 3" />
-                    </svg>
-                  </div>
-                  <h3 className="text-lg font-bold text-foreground sm:text-xl">
-                    LuciferDonghua Direct Link
-                  </h3>
-                  <p className="mt-1.5 max-w-md text-xs text-muted leading-relaxed sm:text-sm">
-                    <span className="font-semibold text-foreground">{displayTitle(anime)}</span> · Episode {episode} page is ready. Open stream below:
-                  </p>
-                  <a
-                    href={defaultSrc}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-bold text-white shadow-lg shadow-accent/25 transition-transform hover:scale-105 hover:bg-accent-hover cursor-pointer"
-                  >
-                    Launch LuciferDonghua Stream ↗
-                  </a>
-                </div>
-              )
-            ) : serverId === "dailymotion" ? (
+            {serverId === "dailymotion" ? (
               dailymotionLoading ? (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center bg-surface">
                   <span className="h-10 w-10 animate-spin rounded-full border-3 border-accent border-t-transparent" />
@@ -342,8 +274,8 @@ export function WatchClient({
                     src={dailymotionSrc}
                     title={`${displayTitle(anime)} — Episode ${episode} (Dailymotion)`}
                     allowFullScreen
-                    allow="autoplay; fullscreen; encrypted-media; picture-in-picture; accelerometer; gyroscope; clipboard-write; web-share"
-                    referrerPolicy={server.referrerPolicy || "no-referrer-when-downgrade"}
+                    allow="autoplay; fullscreen; picture-in-picture; web-share"
+                    referrerPolicy="strict-origin-when-cross-origin"
                     className="h-full w-full border-0"
                   />
                 </div>
@@ -353,31 +285,9 @@ export function WatchClient({
                   <p className="mt-1 text-xs text-muted/80">Try switching server or searching custom keywords below.</p>
                 </div>
               )
-            ) : server.isExternalHost ? (
-              <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-surface-2 via-surface to-background">
-                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent shadow-inner">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="5 3 19 12 5 21 5 3" />
-                  </svg>
-                </div>
-                <h3 className="text-lg font-bold text-foreground sm:text-xl">
-                  {server.name} Stream Host
-                </h3>
-                <p className="mt-1.5 max-w-md text-xs text-muted leading-relaxed sm:text-sm">
-                  <span className="font-semibold text-foreground">{displayTitle(anime)}</span> · Episode {episode} is hosted on {server.name}. Click below to launch:
-                </p>
-                <a
-                  href={defaultSrc}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-bold text-white shadow-lg shadow-accent/25 transition-transform hover:scale-105 hover:bg-accent-hover cursor-pointer"
-                >
-                  Launch {server.name} Stream ↗
-                </a>
-              </div>
             ) : (
               <iframe
-                key={iframeKey}
+                key={`${server.id}-${iframeKey}`}
                 src={defaultSrc}
                 title={`${displayTitle(anime)} — Episode ${episode}`}
                 allowFullScreen
@@ -431,33 +341,35 @@ export function WatchClient({
           {/* Audio + servers */}
           <div className="mt-4 rounded-xl border border-border bg-surface p-4">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-                  Audio
-                </span>
-                {(["sub", "dub"] as AudioType[]).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => {
-                      setType(t);
-                      setIframeKey((k) => k + 1);
-                    }}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
-                      type === t
-                        ? "bg-accent text-white"
-                        : "bg-surface-2 text-muted hover:text-foreground"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
+              {(mediaKind === "anime" || mediaKind === "donghua") && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Audio
+                  </span>
+                  {(["sub", "dub"] as AudioType[]).map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => {
+                        setType(t);
+                        setIframeKey((k) => k + 1);
+                      }}
+                      className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
+                        type === t
+                          ? "bg-accent text-white"
+                          : "bg-surface-2 text-muted hover:text-foreground"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted">
                   Server
                 </span>
-                {SERVERS.map((s) => (
+                {availableServers.map((s) => (
                   <button
                     key={s.id}
                     onClick={() => {
@@ -465,7 +377,7 @@ export function WatchClient({
                       setIframeKey((k) => k + 1);
                     }}
                     className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                      s.id === serverId
+                      s.id === server.id
                         ? "bg-accent text-white"
                         : "bg-surface-2 text-muted hover:text-foreground"
                     }`}
@@ -475,30 +387,6 @@ export function WatchClient({
                 ))}
               </div>
             </div>
-
-            {/* Resolved Lucifer Donghua mirrors bar */}
-            {serverId === "luciferdonghua" && luciferServers.length > 0 && (
-              <div className="mt-3.5 border-t border-border/50 pt-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-accent">
-                    Lucifer Stream Mirrors:
-                  </span>
-                  {luciferServers.map((srv, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setSelectedLuciferIdx(idx)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
-                        selectedLuciferIdx === idx
-                          ? "bg-white text-black shadow-sm"
-                          : "bg-surface-2 text-muted hover:text-foreground"
-                      }`}
-                    >
-                      {srv.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Resolved Dailymotion Uploads bar */}
             {serverId === "dailymotion" && (

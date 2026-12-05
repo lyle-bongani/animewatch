@@ -21,6 +21,7 @@ export interface Anime {
   id: number | string;
   idMal?: number | string | null;
   imdbId?: string | null;
+  tmdbId?: number | null;
   title: AnimeTitle;
   coverImage: CoverImage;
   bannerImage?: string | null;

@@ -47,7 +47,7 @@ export function MoviesModeLayout({
           <AnimeRow
             title="Top 10 Blockbuster Movies Today"
             items={trending.slice(0, 10)}
-            href="/search?q=movies"
+            href="/search?type=movies"
             numbered
             mode="movies"
           />
@@ -57,7 +57,7 @@ export function MoviesModeLayout({
           <AnimeRow
             title="Action & High-Octane Adventures"
             items={action}
-            href="/search?q=action%20movies"
+            href="/search?type=movies&genre=Action"
             mode="movies"
           />
         )}
@@ -66,7 +66,7 @@ export function MoviesModeLayout({
           <AnimeRow
             title="Sci-Fi & Futuristic Sagas"
             items={scifi}
-            href="/search?q=scifi%20movies"
+            href="/search?type=movies&genre=Sci-Fi"
             mode="movies"
           />
         )}
@@ -75,7 +75,7 @@ export function MoviesModeLayout({
           <AnimeRow
             title="Acclaimed Drama & Psychological Thrillers"
             items={drama}
-            href="/search?q=drama%20movies"
+            href="/search?type=movies&genre=Drama"
             mode="movies"
           />
         )}
@@ -84,7 +84,7 @@ export function MoviesModeLayout({
           <AnimeRow
             title="Comedy & Feel-Good Cinema"
             items={comedy}
-            href="/search?q=comedy%20movies"
+            href="/search?type=movies&genre=Comedy"
             mode="movies"
           />
         )}

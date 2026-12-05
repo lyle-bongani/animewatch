@@ -39,7 +39,7 @@ export function AnimeModeLayout({
           <AnimeRow
             title="Trending Anime in Japan & Global"
             items={trending.slice(0, 10)}
-            href="/search?q=trending"
+            href="/search?type=anime&sort=TRENDING_DESC"
             numbered
             mode="anime"
           />
@@ -58,7 +58,7 @@ export function AnimeModeLayout({
           <AnimeRow
             title="All-Time Most Popular Anime"
             items={popular}
-            href="/search?q=popular"
+            href="/search?type=anime&sort=POPULARITY_DESC"
             mode="anime"
           />
         )}
@@ -67,7 +67,7 @@ export function AnimeModeLayout({
           <AnimeRow
             title="Top Rated Masterpieces"
             items={topRated}
-            href="/search?q=top"
+            href="/search?type=anime&sort=SCORE_DESC"
             mode="anime"
           />
         )}
